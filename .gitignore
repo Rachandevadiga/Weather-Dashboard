@@ -1,64 +1,69 @@
-# ============================================================
-#  WeatherPulse — .gitignore
-# ============================================================
-
-# ----- Python -----------------------------------------------
+# Python .gitignore
+# Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
-*.pyo
-*.pyd
-*.egg
-*.egg-info/
-dist/
-build/
-.eggs/
-.venv/
-venv/
-env/
-ENV/
-*.env
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
 .Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+*.egg-info/
+.installed.cfg
+*.egg
 
-# ----- Jupyter ----------------------------------------------
-.ipynb_checkpoints/
+# Installer logs
+pip-log.txt
+pip-delete-this-directory.txt
 
-# ----- Data files (regenerate via pipeline) -----------------
-data/raw/
-data/cleaned/
-*.db
-*.sqlite
-*.sqlite3
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+.pytest_cache/
 
-# ----- Node.js ----------------------------------------------
-node_modules/
-npm-debug.log*
-package-lock.json
+# Jupyter Notebook
+.ipynb_checkpoints
 
-# ----- Power BI ---------------------------------------------
-*.pbix.bak
-~$*.pbix
+# pyenv
+.python-version
 
-# ----- AWS / secrets (NEVER commit credentials!) ------------
-.aws/
-*.pem
-*.key
+# mypy
+.mypy_cache/
+.dmypy.json
+.dmypy.json.\n\n# Environments
 .env
-.env.*
-secrets.json
-lambda_package.zip
-lambda_build/
-output.json
+.venv
+env/
+venv/
+ENV/
 
-# ----- VS Code ----------------------------------------------
-.vscode/
-*.code-workspace
-
-# ----- OS junk ----------------------------------------------
-.DS_Store
-Thumbs.db
-desktop.ini
-*.log
-*.tmp
-
-# ----- IDE --------------------------------------------------
+# IDE/editor directories
 .idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+
+# Logs
+logs/
+*.log
