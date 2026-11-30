@@ -1,0 +1,225 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: WeatherPulse Phase 4 infrastructure - Lambda ETL, EventBridge schedule, IAM roles, and EC2 API host.
+
+Parameters:
+  DataBucketName:
+    Type: String
+    Description: Existing S3 bucket containing weather data and deployment artifacts.
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC ID for the EC2 API security group.
+  LatestAl2023Ami:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Description: Latest Amazon Linux 2023 AMI ID from SSM Parameter Store.
+  InstanceType:
+    Type: String
+    Default: t3.micro
+    AllowedValues:
+      - t2.micro
+      - t3.micro
+    Description: Free-tier eligible EC2 instance type for the Node.js API.
+
+Resources:
+  # ---------------------------------------------------------------------------
+  # CloudWatch Log Group for Lambda (14-day retention for cost control)
+  # ---------------------------------------------------------------------------
+  LambdaLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/weatherpulse-etl
+      RetentionInDays: 14
+
+  # ---------------------------------------------------------------------------
+  # IAM Role for Lambda ETL Function (least-privilege S3 + CloudWatch Logs)
+  # ---------------------------------------------------------------------------
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: weatherpulse-lambda-role
+      Description: Execution role for WeatherPulse Lambda ETL function
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: weatherpulse-lambda-s3-policy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: WeatherPulseLambdaS3ReadWrite
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:ListBucket
+                Resource:
+                  - !Sub arn:aws:s3:::${DataBucketName}
+                  - !Sub arn:aws:s3:::${DataBucketName}/*
+
+  # ---------------------------------------------------------------------------
+  # Lambda ETL Function
+  # ---------------------------------------------------------------------------
+  WeatherEtlFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: LambdaLogGroup
+    Properties:
+      FunctionName: weatherpulse-etl
+      Description: Serverless ETL pipeline fetching Open-Meteo data and writing cleaned CSV and SQLite DB to S3
+      Runtime: python3.11
+      Handler: lambda_etl.lambda_handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 120
+      MemorySize: 512
+      Code:
+        S3Bucket: !Ref DataBucketName
+        S3Key: artifacts/lambda_package.zip
+      Environment:
+        Variables:
+          S3_BUCKET_NAME: !Ref DataBucketName
+
+  # ---------------------------------------------------------------------------
+  # EventBridge Daily Schedule (00:30 UTC = 06:00 AM IST)
+  # ---------------------------------------------------------------------------
+  DailyEtlRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: weatherpulse-daily-etl
+      Description: Run WeatherPulse ETL daily at 6 AM IST (00:30 UTC)
+      ScheduleExpression: cron(30 0 * * ? *)
+      State: ENABLED
+      Targets:
+        - Arn: !GetAtt WeatherEtlFunction.Arn
+          Id: WeatherPulseEtlTarget
+
+  LambdaInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref WeatherEtlFunction
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt DailyEtlRule.Arn
+
+  # ---------------------------------------------------------------------------
+  # IAM Role & Instance Profile for EC2 API Server
+  # ---------------------------------------------------------------------------
+  Ec2Role:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: weatherpulse-ec2-role
+      Description: Role for WeatherPulse EC2 API host with read-only S3 access
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: weatherpulse-ec2-s3-readonly
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: WeatherPulseEC2S3ReadOnly
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:ListBucket
+                Resource:
+                  - !Sub arn:aws:s3:::${DataBucketName}
+                  - !Sub arn:aws:s3:::${DataBucketName}/*
+
+  Ec2InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: weatherpulse-ec2-profile
+      Roles:
+        - !Ref Ec2Role
+
+  # ---------------------------------------------------------------------------
+  # Security Group for EC2 API Server
+  # ---------------------------------------------------------------------------
+  ApiSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: weatherpulse-api-sg
+      GroupDescription: Allow HTTP API traffic on port 3000 for WeatherPulse
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 3000
+          ToPort: 3000
+          CidrIp: 0.0.0.0/0
+          Description: WeatherPulse REST API port 3000
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+          Description: Allow all outbound traffic
+
+  # ---------------------------------------------------------------------------
+  # EC2 Instance Hosting Node.js Express API
+  # ---------------------------------------------------------------------------
+  ApiInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: !Ref InstanceType
+      ImageId: !Ref LatestAl2023Ami
+      IamInstanceProfile: !Ref Ec2InstanceProfile
+      SecurityGroupIds:
+        - !Ref ApiSecurityGroup
+      Tags:
+        - Key: Name
+          Value: weatherpulse-api
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euo pipefail
+          exec > >(tee /var/log/weatherpulse-userdata.log) 2>&1
+
+          dnf update -y
+          dnf install -y nodejs npm unzip gcc-c++ make python3
+          npm install -g pm2
+
+          APP_DIR="/home/ec2-user/weather-dashboard"
+          mkdir -p "$APP_DIR/api" "$APP_DIR/data"
+
+          aws s3 cp "s3://${DataBucketName}/artifacts/api_package.zip" /tmp/api_package.zip --region ${AWS::Region}
+          unzip -o /tmp/api_package.zip -d "$APP_DIR/api"
+          aws s3 cp "s3://${DataBucketName}/db/weather.db" "$APP_DIR/data/weather.db" --region ${AWS::Region}
+
+          cd "$APP_DIR/api"
+          npm install --omit=dev
+
+          cat > .env <<EOF
+          PORT=3000
+          DB_ENGINE=sqlite
+          EOF
+
+          chown -R ec2-user:ec2-user "$APP_DIR"
+          su - ec2-user -c "cd $APP_DIR/api && pm2 start server.js --name weatherpulse-api && pm2 save"
+          env PATH=$PATH:/usr/bin pm2 startup systemd -u ec2-user --hp /home/ec2-user || true
+
+Outputs:
+  LambdaFunctionName:
+    Description: Name of the deployed Lambda ETL function
+    Value: !Ref WeatherEtlFunction
+  EventBridgeRuleName:
+    Description: Name of the daily EventBridge schedule rule
+    Value: !Ref DailyEtlRule
+  Ec2InstanceId:
+    Description: EC2 Instance ID for WeatherPulse API
+    Value: !Ref ApiInstance
+  Ec2PublicIp:
+    Description: Public IP address of the WeatherPulse API server
+    Value: !GetAtt ApiInstance.PublicIp
+  ApiBaseUrl:
+    Description: Base URL for the live WeatherPulse API
+    Value: !Sub http://${ApiInstance.PublicIp}:3000

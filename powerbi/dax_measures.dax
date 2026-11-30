@@ -1,0 +1,79 @@
+// ============================================================================
+// Phase 3 - Step 2: DAX Measures for Weather Intelligence Dashboard
+// Table names: weather (fact), cities (dim), calendar (dim)
+//
+// How to add in Power BI Desktop:
+//   1. Create a dedicated "_Measures" table (recommended):
+//      Home -> Enter Data -> Name it "_Measures" -> Load
+//   2. Right-click "_Measures" -> New measure -> Paste each formula below
+//   3. (Optional) Hide the default "Column1" in "_Measures" so it becomes
+//      a clean Measures-only folder with a calculator icon.
+// ============================================================================
+
+
+// ----------------------------------------------------------------------------
+// 1. Core Temperature Measures
+// ----------------------------------------------------------------------------
+Avg Mean Temp = AVERAGE(weather[temperature_mean])
+
+Avg Max Temp = AVERAGE(weather[temperature_max])
+
+Avg Min Temp = AVERAGE(weather[temperature_min])
+
+Peak Max Temp = MAX(weather[temperature_max])
+
+Lowest Min Temp = MIN(weather[temperature_min])
+
+Avg Temp Range = AVERAGE(weather[temp_range])
+
+Avg 7d Rolling Temp = AVERAGE(weather[rolling_7d_avg_temp])
+
+
+// ----------------------------------------------------------------------------
+// 2. Precipitation & Wind Measures
+// ----------------------------------------------------------------------------
+Total Rainfall (mm) = SUM(weather[precipitation])
+
+Avg Daily Rainfall (mm) = AVERAGE(weather[precipitation])
+
+Max Daily Rainfall (mm) = MAX(weather[precipitation])
+
+Rainy Days = CALCULATE(COUNTROWS(weather), weather[is_rainy_day] = TRUE())
+
+Rainy Day % = DIVIDE([Rainy Days], COUNTROWS(weather), 0) * 100
+
+Max Wind Speed (km/h) = MAX(weather[wind_speed_max])
+
+Avg Wind Speed (km/h) = AVERAGE(weather[wind_speed_max])
+
+
+// ----------------------------------------------------------------------------
+// 3. Extremes & Coverage Measures
+// ----------------------------------------------------------------------------
+Heatwave Days = CALCULATE(COUNTROWS(weather), weather[heatwave_flag] = TRUE())
+
+Total Records = COUNTROWS(weather)
+
+
+// ----------------------------------------------------------------------------
+// 4. Dynamic Champion KPIs (for Page 1 Overview Cards)
+// ----------------------------------------------------------------------------
+Hottest City =
+VAR TopCity = TOPN(1, VALUES(cities[city]), [Avg Mean Temp], DESC)
+RETURN
+    CONCATENATEX(TopCity, cities[city], ", ")
+
+Coldest City =
+VAR BottomCity = TOPN(1, VALUES(cities[city]), [Avg Mean Temp], ASC)
+RETURN
+    CONCATENATEX(BottomCity, cities[city], ", ")
+
+Rainiest City =
+VAR TopRainCity = TOPN(1, VALUES(cities[city]), [Total Rainfall (mm)], DESC)
+RETURN
+    CONCATENATEX(TopRainCity, cities[city], ", ")
+
+Windiest City =
+VAR TopWindCity = TOPN(1, VALUES(cities[city]), [Max Wind Speed (km/h)], DESC)
+RETURN
+    CONCATENATEX(TopWindCity, cities[city], ", ")

@@ -1,0 +1,30 @@
+{
+  "_comment": "Security Group configuration for WeatherPulse EC2 instance. Use as reference when creating via AWS Console or CLI.",
+  "GroupName": "weatherpulse-api-sg",
+  "Description": "Allow SSH (port 22) and API traffic (port 3000) for WeatherPulse",
+  "InboundRules": [
+    {
+      "Protocol": "tcp",
+      "Port": 22,
+      "Source": "YOUR_IP/32",
+      "Description": "SSH access — restrict to your IP only"
+    },
+    {
+      "Protocol": "tcp",
+      "Port": 3000,
+      "Source": "0.0.0.0/0",
+      "Description": "WeatherPulse API — open to all (or restrict to your IP)"
+    }
+  ],
+  "OutboundRules": [
+    {
+      "Protocol": "-1",
+      "Port": "All",
+      "Destination": "0.0.0.0/0",
+      "Description": "Allow all outbound traffic"
+    }
+  ],
+  "CLI_CreateCommand": "aws ec2 create-security-group --group-name weatherpulse-api-sg --description 'WeatherPulse API access' --region ap-south-1",
+  "CLI_AddSSH": "aws ec2 authorize-security-group-ingress --group-name weatherpulse-api-sg --protocol tcp --port 22 --cidr YOUR_IP/32 --region ap-south-1",
+  "CLI_AddAPI": "aws ec2 authorize-security-group-ingress --group-name weatherpulse-api-sg --protocol tcp --port 3000 --cidr 0.0.0.0/0 --region ap-south-1"
+}

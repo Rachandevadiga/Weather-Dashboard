@@ -1,0 +1,64 @@
+# ============================================================
+#  WeatherPulse — .gitignore
+# ============================================================
+
+# ----- Python -----------------------------------------------
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+.venv/
+venv/
+env/
+ENV/
+*.env
+.Python
+
+# ----- Jupyter ----------------------------------------------
+.ipynb_checkpoints/
+
+# ----- Data files (regenerate via pipeline) -----------------
+data/raw/
+data/cleaned/
+*.db
+*.sqlite
+*.sqlite3
+
+# ----- Node.js ----------------------------------------------
+node_modules/
+npm-debug.log*
+package-lock.json
+
+# ----- Power BI ---------------------------------------------
+*.pbix.bak
+~$*.pbix
+
+# ----- AWS / secrets (NEVER commit credentials!) ------------
+.aws/
+*.pem
+*.key
+.env
+.env.*
+secrets.json
+lambda_package.zip
+lambda_build/
+output.json
+
+# ----- VS Code ----------------------------------------------
+.vscode/
+*.code-workspace
+
+# ----- OS junk ----------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+
+# ----- IDE --------------------------------------------------
+.idea/
