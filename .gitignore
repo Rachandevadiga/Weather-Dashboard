@@ -51,7 +51,9 @@ coverage.xml
 # mypy
 .mypy_cache/
 .dmypy.json
-.dmypy.json.\n\n# Environments
+.dmypy.json.
+
+# Environments
 .env
 .venv
 env/
